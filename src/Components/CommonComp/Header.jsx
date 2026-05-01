@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   AppBar,
   Toolbar,
@@ -18,18 +18,35 @@ import {
   alpha,
   styled,
   useMediaQuery,
-  useTheme
+  useTheme,
+  Divider,
+  CircularProgress,
+  Popper,
+  ClickAwayListener,
+  Grow,
+  Fade
 } from '@mui/material';
 import {
   Search as SearchIcon,
-  LocationOn as LocationIcon,
-  ShoppingCart as StoreIcon,
   Person as PersonIcon,
-  Menu as MenuIcon
+  Menu as MenuIcon,
+  Dashboard as DashboardIcon,
+  Business as BusinessIcon,
+  People as PeopleIcon,
+  Settings as SettingsIcon,
+  ShoppingBag as ShoppingBagIcon,
+  Bookmark as BookmarkIcon,
+  LocationOn as LocationOnIcon,
+  MyLocation as MyLocationIcon,
+  Close as CloseIcon
 } from '@mui/icons-material';
 import logo from '../../assets/logo.webp';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../Context/AuthContext';
+import axiosInstance from '../../utils/axiosConfig';
 
+
+// Styled components remain same as your original...
 const LocationInput = styled(Box)(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
@@ -41,6 +58,7 @@ const LocationInput = styled(Box)(({ theme }) => ({
   height: 28,
   boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
   transition: 'all 0.3s ease',
+  cursor: 'pointer',
   '&:focus-within': {
     borderColor: '#007bff',
     boxShadow: '0 0 0 3px rgba(0,123,255,0.1)'
@@ -91,16 +109,161 @@ const CustomInput = styled(InputBase)(({ theme }) => ({
   }
 }));
 
-const Header = ({ user }) => {
+const Header = () => {
+  const { user, isAuthenticated, logout } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [location, setLocation] = useState('');
   const [anchorEl, setAnchorEl] = useState(null);
   const [mobileAnchorEl, setMobileAnchorEl] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [locationAnchorEl, setLocationAnchorEl] = useState(null);
+  const [locationList, setLocationList] = useState([]);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [detectingLocation, setDetectingLocation] = useState(false);
+  const [locationSearchTerm, setLocationSearchTerm] = useState('');
+  const locationInputRef = useRef(null);
+  
   const navigate = useNavigate();
   const theme = useTheme();
-  const isSmallScreen = useMediaQuery(theme.breakpoints.down('lg'));
+
+  // Fetch location list on component mount
+  useEffect(() => {
+    fetchLocationList();
+    // Get saved location from localStorage
+    const savedLocation = localStorage.getItem('userLocation');
+    if (savedLocation) {
+      setLocation(savedLocation);
+    } else {
+      // Auto-detect location on first load
+      detectLocation();
+    }
+  }, []);
+
+  // Fetch location list from API
+  const fetchLocationList = async (search = '') => {
+    try {
+      setLocationLoading(true);
+      const response = await axiosInstance.get('/location-list', {
+        params: { page: 1 }
+      });
+      
+      if (response.data && response.data.data) {
+        // Filter locations based on search term
+        let locations = response.data.data;
+        if (search) {
+          locations = locations.filter(loc => 
+            loc.city.toLowerCase().includes(search.toLowerCase())
+          );
+        }
+        setLocationList(locations);
+      }
+    } catch (error) {
+      console.error('Error fetching location list:', error);
+    } finally {
+      setLocationLoading(false);
+    }
+  };
+
+  // Detect user's current location using browser geolocation
+  const detectLocation = () => {
+    if (!navigator.geolocation) {
+      console.error('Geolocation is not supported by this browser');
+      return;
+    }
+
+    setDetectingLocation(true);
+    
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        await getAddressFromCoordinates(latitude, longitude);
+        setDetectingLocation(false);
+      },
+      (error) => {
+        console.error('Error getting location:', error);
+        setDetectingLocation(false);
+        // Fallback to IP-based location or default
+        setLocation('Enter your location');
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  };
+
+  // Reverse geocoding: Get address from coordinates
+  const getAddressFromCoordinates = async (lat, lng) => {
+    try {
+      const response = await axiosInstance.get(`/getaddress/${lat}/${lng}`);
+      
+      if (response.data) {
+        // Extract city/locality from response
+        let locationName = '';
+        
+        // Handle different response formats
+        if (typeof response.data === 'string') {
+          locationName = response.data;
+        } else if (response.data.city) {
+          locationName = response.data.city;
+        } else if (response.data.locality) {
+          locationName = response.data.locality;
+        } else if (response.data.address) {
+          locationName = response.data.address;
+        } else {
+          locationName = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        }
+        
+        setLocation(locationName);
+        localStorage.setItem('userLocation', locationName);
+        localStorage.setItem('userLat', lat);
+        localStorage.setItem('userLng', lng);
+        
+        // Close location popper if open
+        handleLocationPopperClose();
+      }
+    } catch (error) {
+      console.error('Error getting address from coordinates:', error);
+      setLocation('Location detected');
+    }
+  };
+
+  // Handle location input click
+  const handleLocationClick = (event) => {
+    setLocationAnchorEl(event.currentTarget);
+    fetchLocationList();
+  };
+
+  const handleLocationPopperClose = () => {
+    setLocationAnchorEl(null);
+    setLocationSearchTerm('');
+  };
+
+  // Handle location selection from list
+  const handleLocationSelect = (city) => {
+    setLocation(city);
+    localStorage.setItem('userLocation', city);
+    handleLocationPopperClose();
+  };
+
+  // Handle manual location input
+  const handleLocationInputChange = (e) => {
+    const value = e.target.value;
+    setLocation(value);
+    setLocationSearchTerm(value);
+    if (value.length > 1) {
+      fetchLocationList(value);
+    }
+  };
+
+  const getUserType = () => {
+    if (user) {
+      return user.user_type || (user.user_role && user.user_role[0]) || 'user';
+    }
+    return 'user';
+  };
 
   const handleUserMenuClick = (event) => {
     setAnchorEl(event.currentTarget);
@@ -130,29 +293,157 @@ const Header = ({ user }) => {
     navigate('/login');
   };
 
-  const detectLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          console.log('Location detected:', position.coords);
-        },
-        (error) => {
-          console.error('Error getting location:', error);
-        }
-      );
-    }
-  };
-
-  const handleLogout = () => {
-    console.log('Logout clicked');
+  const handleLogout = async () => {
+    await logout();
     handleUserMenuClose();
     handleMobileMenuClose();
+    navigate('/');
   };
 
   const handleNavigation = (path) => {
     navigate(path);
     handleUserMenuClose();
     handleMobileMenuClose();
+  };
+
+  const getDisplayName = () => {
+    if (user) {
+      return user.display_name || user.first_name || user.username || 'User';
+    }
+    return 'User';
+  };
+
+  const getProfileImage = () => {
+    if (user) {
+      return user.profile_image || user.avatar || '/images/user/user.png';
+    }
+    return '/images/user/user.png';
+  };
+
+  const getDashboardPath = () => {
+    const userType = getUserType();
+    switch(userType) {
+      case 'admin':
+        return '/admin-panel';
+      case 'provider':
+        return '/provider-panel';
+      default:
+        return '/user-panel';
+    }
+  };
+
+  const getProfilePath = () => {
+    const userType = getUserType();
+    switch(userType) {
+      case 'admin':
+        return '/admin-panel/profile';
+      case 'provider':
+        return '/provider-panel/profile';
+      default:
+        return '/user-panel/profile';
+    }
+  };
+
+  const getBookingsPath = () => {
+    const userType = getUserType();
+    switch(userType) {
+      case 'admin':
+        return '/admin-panel/bookings';
+      case 'provider':
+        return '/provider-panel/bookings';
+      default:
+        return '/user-panel/bookings';
+    }
+  };
+
+  const getMenuItems = () => {
+    const userType = getUserType();
+    
+    const commonItems = [
+      {
+        icon: <PersonIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Manage Profile',
+        path: getProfilePath()
+      }
+    ];
+
+    const userItems = [
+      {
+        icon: <DashboardIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Dashboard',
+        path: '/user-panel'
+      },
+      {
+        icon: <BookmarkIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'My Bookings',
+        path: '/user-panel/bookings'
+      }
+    ];
+
+    const providerItems = [
+      {
+        icon: <DashboardIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Dashboard',
+        path: '/provider-panel'
+      },
+      {
+        icon: <ShoppingBagIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Services',
+        path: '/provider-panel/services'
+      },
+      {
+        icon: <BookmarkIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Bookings',
+        path: '/provider-panel/bookings'
+      },
+      {
+        icon: <PeopleIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Customers',
+        path: '/provider-panel/customers'
+      },
+      {
+        icon: <BusinessIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Business Info',
+        path: '/provider-panel/business'
+      }
+    ];
+
+    const adminItems = [
+      {
+        icon: <DashboardIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Dashboard',
+        path: '/admin-panel'
+      },
+      {
+        icon: <PeopleIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Users',
+        path: '/admin-panel/users'
+      },
+      {
+        icon: <BusinessIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Providers',
+        path: '/admin-panel/providers'
+      },
+      {
+        icon: <BookmarkIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Bookings',
+        path: '/admin-panel/bookings'
+      },
+      {
+        icon: <SettingsIcon sx={{ fontSize: 20, color: '#6c757d' }} />,
+        label: 'Settings',
+        path: '/admin-panel/settings'
+      }
+    ];
+
+    switch(userType) {
+      case 'admin':
+        return [...commonItems, ...adminItems];
+      case 'provider':
+        return [...commonItems, ...providerItems];
+      default:
+        return [...commonItems, ...userItems];
+    }
   };
 
   const FreeListingIcon = () => (
@@ -192,6 +483,10 @@ const Header = ({ user }) => {
       <circle cx="17.5" cy="19.5" r="1.5"/>
     </svg>
   );
+
+  const menuItems = getMenuItems();
+  const userType = getUserType();
+  const locationPopperOpen = Boolean(locationAnchorEl);
 
   return (
     <>
@@ -235,45 +530,109 @@ const Header = ({ user }) => {
               />
             </Box>
 
-            {/* Location Input */}
+            {/* Location Input with Popper */}
             <Box sx={{ position: 'relative' }}>
-              <LocationInput>
+              <LocationInput onClick={handleLocationClick} ref={locationInputRef}>
+                <LocationOnIcon sx={{ color: '#ff6b35', fontSize: 18, mr: 0.5 }} />
                 <CustomInput
                   type="text"
                   placeholder="Enter your location"
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={handleLocationInputChange}
+                  onClick={(e) => e.stopPropagation()}
+                  sx={{ cursor: 'text' }}
                 />
-                <IconButton 
-                  size="small"
-                  onClick={detectLocation}
-                  sx={{ 
-                    color: '#6c757d',
-                    p: 0.5,
-                    minWidth: 'auto',
-                    '&:hover': { 
-                      backgroundColor: '#e9ecef', 
-                      color: '#007bff' 
-                    }
-                  }}
-                  title="Detect my location"
-                >
-                  <svg 
-                    xmlns="http://www.w3.org/2000/svg" 
-                    width="18" 
-                    height="18" 
-                    viewBox="0 0 24 24" 
-                    fill="none" 
-                    stroke="currentColor" 
-                    strokeWidth="2" 
-                    strokeLinecap="round" 
-                    strokeLinejoin="round"
+                {detectingLocation ? (
+                  <CircularProgress size={16} sx={{ ml: 1 }} />
+                ) : (
+                  <IconButton 
+                    size="small"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      detectLocation();
+                    }}
+                    sx={{ 
+                      color: '#6c757d',
+                      p: 0.5,
+                      minWidth: 'auto',
+                      '&:hover': { 
+                        backgroundColor: '#e9ecef', 
+                        color: '#007bff' 
+                      }
+                    }}
+                    title="Detect my location"
                   >
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                    <circle cx="12" cy="10" r="3"></circle>
-                  </svg>
-                </IconButton>
+                    <MyLocationIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                )}
               </LocationInput>
+
+              {/* Location Popper */}
+              <Popper
+                open={locationPopperOpen}
+                anchorEl={locationAnchorEl}
+                placement="bottom-start"
+                transition
+                sx={{ zIndex: 1300, width: locationAnchorEl?.clientWidth }}
+              >
+                {({ TransitionProps }) => (
+                  <ClickAwayListener onClickAway={handleLocationPopperClose}>
+                    <Grow {...TransitionProps} timeout={200}>
+                      <Paper
+                        sx={{
+                          mt: 1,
+                          maxHeight: 300,
+                          overflow: 'auto',
+                          borderRadius: '12px',
+                          boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
+                          border: '1px solid #e0e6ed'
+                        }}
+                      >
+                        <Box sx={{ p: 2, borderBottom: '1px solid #e0e6ed' }}>
+                          <Typography variant="subtitle2" fontWeight={600}>
+                            Select your location
+                          </Typography>
+                        </Box>
+                        
+                        {locationLoading ? (
+                          <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
+                            <CircularProgress size={24} />
+                          </Box>
+                        ) : locationList.length > 0 ? (
+                          <List sx={{ p: 0 }}>
+                            {locationList.map((loc, index) => (
+                              <ListItem
+                                key={index}
+                                button
+                                onClick={() => handleLocationSelect(loc.city)}
+                                sx={{
+                                  '&:hover': { backgroundColor: '#f8f9fa' }
+                                }}
+                              >
+                                <ListItemIcon sx={{ minWidth: 40 }}>
+                                  <LocationOnIcon sx={{ color: '#ff6b35', fontSize: 18 }} />
+                                </ListItemIcon>
+                                <ListItemText 
+                                  primary={loc.city}
+                                  secondary={`${loc.total} service${loc.total !== 1 ? 's' : ''} available`}
+                                  primaryTypographyProps={{ fontSize: '14px', fontWeight: 500 }}
+                                  secondaryTypographyProps={{ fontSize: '12px' }}
+                                />
+                              </ListItem>
+                            ))}
+                          </List>
+                        ) : (
+                          <Box sx={{ p: 3, textAlign: 'center' }}>
+                            <Typography variant="body2" color="text.secondary">
+                              No locations found
+                            </Typography>
+                          </Box>
+                        )}
+                      </Paper>
+                    </Grow>
+                  </ClickAwayListener>
+                )}
+              </Popper>
             </Box>
 
             {/* Service Search */}
@@ -281,7 +640,7 @@ const Header = ({ user }) => {
               <SearchInput>
                 <CustomInput
                   type="text"
-                  placeholder="Search"
+                  placeholder="Search for services..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   onFocus={handleSearchFocus}
@@ -303,103 +662,18 @@ const Header = ({ user }) => {
                     }
                   }}
                 >
-                  <svg 
-                    width="18" 
-                    viewBox="0 0 24 24" 
-                    fill="none" 
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <circle 
-                      cx="11.7669" 
-                      cy="11.7666" 
-                      r="8.98856" 
-                      stroke="currentColor" 
-                      strokeWidth="1.5" 
-                      strokeLinecap="round" 
-                      strokeLinejoin="round"
-                    />
-                    <path 
-                      d="M18.0186 18.4851L21.5426 22" 
-                      stroke="currentColor" 
-                      strokeWidth="1.5" 
-                      strokeLinecap="round" 
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <SearchIcon sx={{ fontSize: 18 }} />
                 </IconButton>
               </SearchInput>
-
-              {/* Search Results Dropdown */}
-              {searchOpen && searchResults.length > 0 && (
-                <Paper
-                  sx={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    mt: 1,
-                    maxHeight: 300,
-                    overflow: 'auto',
-                    zIndex: 1300,
-                    border: '1px solid #e0e6ed',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
-                    py: 1,
-                    backgroundColor: 'white'
-                  }}
-                >
-                  <List sx={{ p: 0 }}>
-                    {searchResults.map((result, index) => (
-                      <ListItem 
-                        key={index}
-                        button
-                        component="a"
-                        href={result.url}
-                        sx={{
-                          py: 1,
-                          px: 2,
-                          '&:hover': { backgroundColor: '#f8f9fa' }
-                        }}
-                      >
-                        <ListItemIcon sx={{ minWidth: 40 }}>
-                          <img 
-                            src={logo} 
-                            alt="search"
-                            style={{ width: 20, height: 20 }}
-                          />
-                        </ListItemIcon>
-                        <Box>
-                          <Typography sx={{ 
-                            fontWeight: 600, 
-                            fontSize: '14px',
-                            color: '#212529'
-                          }}>
-                            {result.name}
-                          </Typography>
-                          <Typography sx={{ 
-                            textTransform: 'capitalize',
-                            fontSize: '12px',
-                            color: '#6c757d',
-                            mb: 0
-                          }}>
-                            {result.type}
-                          </Typography>
-                        </Box>
-                      </ListItem>
-                    ))}
-                  </List>
-                </Paper>
-              )}
             </Box>
           </Box>
 
-          {/* Right Section: User Menu - Always show all options */}
+          {/* Right Section: User Menu - Keep your existing code */}
           <Box sx={{ 
             display: 'flex', 
             alignItems: 'center',
             gap: { lg: 2, xl: 3 }
           }}>
-            {/* Store Link */}
             <Button
               component="a"
               href="https://store.callnowus.com/"
@@ -422,7 +696,6 @@ const Header = ({ user }) => {
               Store
             </Button>
 
-            {/* Free Listing */}
             <Button
               component="a"
               href="/freelisting"
@@ -444,135 +717,158 @@ const Header = ({ user }) => {
               <FreeListingIcon />
               Free Listing
             </Button>
-   <Button
-              component="a"
-              href="/register"
-              sx={{
-                color: 'inherit',
-                textTransform: 'none',
-                minWidth: 'auto',
-                fontSize: '14px',
-                fontWeight: 400,
-                px: { lg: 1.5, xl: 2 },
-                display: 'flex',
-                alignItems: 'center',
-                '&:hover': {
-                  backgroundColor: 'transparent',
-                  color: '#007bff'
-                }
-              }}
-            >
-              <FreeListingIcon />
-              Register
-            </Button>
-            {/* Profile Icon with Click Menu - Always visible with all options */}
-            <Box 
-              sx={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                cursor: 'pointer',
-                px: 1,
-                py: 0.5,
-                borderRadius: 1,
-                '&:hover': { 
-                  backgroundColor: alpha('#000', 0.04) 
-                }
-              }}
-              onClick={handleUserMenuClick}
-            >
-              <Avatar 
-                src={'/images/user/user.png'}
-                sx={{ 
-                  width: 40, 
-                  height: 40,
-                  border: '1px solid #e0e0e0'
-                }}
-              />
-              <Typography sx={{ 
-                ml: 1.5, 
-                fontSize: '14px',
-                fontWeight: 500,
-                color: '#212529'
-              }}>
-                John Doe
-              </Typography>
-            </Box>
 
-            {/* Desktop Profile Menu - Always show all options */}
-            <Menu
-              anchorEl={anchorEl}
-              open={Boolean(anchorEl)}
-              onClose={handleUserMenuClose}
-              PaperProps={{
-                sx: {
-                  mt: 1.5,
-                  minWidth: 220,
-                  boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
-                  border: '1px solid #e0e6ed',
-                  borderRadius: '12px',
-                  '& .MuiMenuItem-root': {
-                    fontSize: '14px',
-                    py: 1.5,
-                    px: 2,
-                    '&:hover': {
-                      backgroundColor: alpha('#007bff', 0.04)
-                    }
-                  }
-                }
-              }}
-              transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-              anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
-            >
-              <MenuItem onClick={() => handleNavigation('/panel/setting/profile_form')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <PersonIcon sx={{ fontSize: 20, color: '#6c757d' }} />
-                  <Typography>Manage Profile</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem onClick={() => handleNavigation('/user-panel')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6c757d" strokeWidth="2">
-                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                    <polyline points="9 22 9 12 15 12 15 22"></polyline>
-                  </svg>
-                  <Typography>Dashboard</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem onClick={() => handleNavigation('/panel/booking')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6c757d" strokeWidth="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                  <Typography>My Bookings</Typography>
-                </Box>
-              </MenuItem>
-              <MenuItem 
-                onClick={handleLogout}
+            {!isAuthenticated && (
+              <Button
+                component="a"
+                href="/register"
                 sx={{
+                  color: 'inherit',
+                  textTransform: 'none',
+                  minWidth: 'auto',
+                  fontSize: '14px',
+                  fontWeight: 400,
+                  px: { lg: 1.5, xl: 2 },
+                  display: 'flex',
+                  alignItems: 'center',
                   '&:hover': {
-                    // backgroundColor: alpha('#dc3545', 0.04) !important,
-                    color: '#dc3545'
+                    backgroundColor: 'transparent',
+                    color: '#007bff'
                   }
                 }}
               >
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                    <polyline points="16 17 21 12 16 7"></polyline>
-                    <line x1="21" y1="12" x2="9" y2="12"></line>
-                  </svg>
-                  <Typography>Log out</Typography>
+                <FreeListingIcon />
+                Register
+              </Button>
+            )}
+
+            {/* Profile Section - Keep your existing code */}
+            {isAuthenticated ? (
+              <>
+                <Box 
+                  sx={{ 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    cursor: 'pointer',
+                    px: 1,
+                    py: 0.5,
+                    borderRadius: 1,
+                    '&:hover': { 
+                      backgroundColor: alpha('#000', 0.04) 
+                    }
+                  }}
+                  onClick={handleUserMenuClick}
+                >
+                  <Avatar 
+                    src={getProfileImage()}
+                    sx={{ 
+                      width: 40, 
+                      height: 40,
+                      border: '1px solid #e0e0e0'
+                    }}
+                  />
+                  <Typography sx={{ 
+                    ml: 1.5, 
+                    fontSize: '14px',
+                    fontWeight: 500,
+                    color: '#212529'
+                  }}>
+                    {getDisplayName()}
+                  </Typography>
+                  <Typography sx={{ 
+                    ml: 1, 
+                    fontSize: '12px',
+                    color: '#1a73e8',
+                    fontWeight: 500,
+                    textTransform: 'capitalize'
+                  }}>
+                    ({userType})
+                  </Typography>
                 </Box>
-              </MenuItem>
-            </Menu>
+
+                <Menu
+                  anchorEl={anchorEl}
+                  open={Boolean(anchorEl)}
+                  onClose={handleUserMenuClose}
+                  PaperProps={{
+                    sx: {
+                      mt: 1.5,
+                      minWidth: 260,
+                      boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
+                      border: '1px solid #e0e6ed',
+                      borderRadius: '12px',
+                      '& .MuiMenuItem-root': {
+                        fontSize: '14px',
+                        py: 1.5,
+                        px: 2,
+                        '&:hover': {
+                          backgroundColor: alpha('#007bff', 0.04)
+                        }
+                      }
+                    }
+                  }}
+                  transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+                  anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+                >
+                  {menuItems.map((item, index) => (
+                    <MenuItem 
+                      key={index}
+                      onClick={() => handleNavigation(item.path)}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        {item.icon}
+                        <Typography>{item.label}</Typography>
+                      </Box>
+                    </MenuItem>
+                  ))}
+                  
+                  <Divider sx={{ my: 1 }} />
+                  
+                  <MenuItem 
+                    onClick={handleLogout}
+                    sx={{
+                      color: '#dc3545',
+                      '&:hover': {
+                        backgroundColor: alpha('#dc3545', 0.04)
+                      }
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <polyline points="16 17 21 12 16 7"></polyline>
+                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                      </svg>
+                      <Typography>Log out</Typography>
+                    </Box>
+                  </MenuItem>
+                </Menu>
+              </>
+            ) : (
+              <Button
+                onClick={handleLogin}
+                variant="contained"
+                sx={{
+                  backgroundColor: '#1a73e8',
+                  color: 'white',
+                  borderRadius: '8px',
+                  textTransform: 'none',
+                  fontSize: '14px',
+                  fontWeight: 500,
+                  px: 2,
+                  '&:hover': {
+                    backgroundColor: '#0d62d9',
+                  }
+                }}
+              >
+                Login
+              </Button>
+            )}
           </Box>
         </Toolbar>
       </AppBar>
 
-      {/* Mobile Header */}
+      {/* Mobile Header - Keep your existing code */}
       <AppBar 
         position="fixed" 
         color="default" 
@@ -598,19 +894,40 @@ const Header = ({ user }) => {
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <IconButton 
-              onClick={handleMobileMenuClick}
-              sx={{ p: 0 }}
-            >
-              <Avatar 
-                src={'/images/user/user.png'}
-                sx={{ 
-                  width: 40, 
-                  height: 40,
-                  boxShadow: '0px 0px 10px 5px #f1f1f1'
+            {isAuthenticated ? (
+              <IconButton 
+                onClick={handleMobileMenuClick}
+                sx={{ p: 0 }}
+              >
+                <Avatar 
+                  src={getProfileImage()}
+                  sx={{ 
+                    width: 40, 
+                    height: 40,
+                    boxShadow: '0px 0px 10px 5px #f1f1f1'
+                  }}
+                />
+              </IconButton>
+            ) : (
+              <Button
+                onClick={handleLogin}
+                variant="contained"
+                size="small"
+                sx={{
+                  backgroundColor: '#1a73e8',
+                  color: 'white',
+                  borderRadius: '8px',
+                  textTransform: 'none',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  '&:hover': {
+                    backgroundColor: '#0d62d9',
+                  }
                 }}
-              />
-            </IconButton>
+              >
+                Login
+              </Button>
+            )}
             
             <IconButton 
               onClick={handleMobileMenuClick}
@@ -620,7 +937,6 @@ const Header = ({ user }) => {
             </IconButton>
           </Box>
 
-          {/* Mobile Menu - Always show all options */}
           <Menu
             anchorEl={mobileAnchorEl}
             open={Boolean(mobileAnchorEl)}
@@ -628,7 +944,7 @@ const Header = ({ user }) => {
             PaperProps={{
               sx: {
                 mt: 1.5,
-                minWidth: 250,
+                minWidth: 280,
                 boxShadow: '0 8px 25px rgba(0,0,0,0.15)',
                 border: '1px solid #e0e6ed',
                 borderRadius: '12px',
@@ -641,59 +957,63 @@ const Header = ({ user }) => {
               }
             }}
           >
-            {/* User Info Header */}
-            <Box sx={{ 
-              px: 2, 
-              py: 2, 
-              borderBottom: '1px solid #e0e6ed',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5
-            }}>
-              <Avatar 
-                src={'/images/user/user.png'}
-                sx={{ width: 48, height: 48 }}
-              />
-              <Box>
-                <Typography sx={{ fontWeight: 600, fontSize: '15px' }}>
-                  John Doe
-                </Typography>
-                <Typography sx={{ fontSize: '12px', color: '#6c757d' }}>
-                  john.doe@example.com
-                </Typography>
+            {isAuthenticated && (
+              <Box sx={{ 
+                px: 2, 
+                py: 2, 
+                borderBottom: '1px solid #e0e6ed',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5
+              }}>
+                <Avatar 
+                  src={getProfileImage()}
+                  sx={{ width: 48, height: 48 }}
+                />
+                <Box>
+                  <Typography sx={{ fontWeight: 600, fontSize: '15px' }}>
+                    {getDisplayName()}
+                  </Typography>
+                  <Typography sx={{ fontSize: '12px', color: '#6c757d' }}>
+                    {user?.email || ''}
+                  </Typography>
+                  <Typography sx={{ 
+                    fontSize: '11px', 
+                    color: '#1a73e8',
+                    fontWeight: 500,
+                    textTransform: 'capitalize',
+                    mt: 0.5
+                  }}>
+                    Role: {userType}
+                  </Typography>
+                </Box>
               </Box>
-            </Box>
+            )}
 
-            <MenuItem onClick={() => handleNavigation('/panel/setting/profile_form')}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <PersonIcon sx={{ fontSize: 20, color: '#6c757d' }} />
-                <Typography>Manage Profile</Typography>
-              </Box>
-            </MenuItem>
-            
-            <MenuItem onClick={() => handleNavigation('/user-panel')}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6c757d" strokeWidth="2">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                  <polyline points="9 22 9 12 15 12 15 22"></polyline>
-                </svg>
-                <Typography>Dashboard</Typography>
-              </Box>
-            </MenuItem>
-            
-            <MenuItem onClick={() => handleNavigation('/panel/booking')}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6c757d" strokeWidth="2">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                  <line x1="16" y1="2" x2="16" y2="6"></line>
-                  <line x1="8" y1="2" x2="8" y2="6"></line>
-                  <line x1="3" y1="10" x2="21" y2="10"></line>
-                </svg>
-                <Typography>My Bookings</Typography>
-              </Box>
-            </MenuItem>
-
-            <Box sx={{ borderTop: '1px solid #e0e6ed', my: 1 }} />
+            {isAuthenticated ? (
+              <>
+                {menuItems.map((item, index) => (
+                  <MenuItem 
+                    key={index}
+                    onClick={() => handleNavigation(item.path)}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                      {item.icon}
+                      <Typography>{item.label}</Typography>
+                    </Box>
+                  </MenuItem>
+                ))}
+                
+                <Divider sx={{ my: 1 }} />
+              </>
+            ) : (
+              <MenuItem onClick={() => handleNavigation('/login')}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <PersonIcon sx={{ fontSize: 20, color: '#6c757d' }} />
+                  <Typography>Login</Typography>
+                </Box>
+              </MenuItem>
+            )}
 
             <MenuItem 
               component="a"
@@ -705,16 +1025,20 @@ const Header = ({ user }) => {
                 <Typography>Store</Typography>
               </Box>
             </MenuItem>
-            <MenuItem 
-              component="a"
-              href="https://store.callnowus.com/"
-              onClick={handleMobileMenuClose}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <StoreIconSVG />
-                <Typography>Register</Typography>
-              </Box>
-            </MenuItem>
+            
+            {!isAuthenticated && (
+              <MenuItem 
+                component="a"
+                href="/register"
+                onClick={handleMobileMenuClose}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <StoreIconSVG />
+                  <Typography>Register</Typography>
+                </Box>
+              </MenuItem>
+            )}
+            
             <MenuItem 
               component="a"
               href="/freelisting"
@@ -726,25 +1050,23 @@ const Header = ({ user }) => {
               </Box>
             </MenuItem>
             
-
-            <MenuItem 
-              onClick={handleLogout}
-              sx={{
-                color: '#dc3545',
-                '&:hover': {
-                  // backgroundColor: alpha('#dc3545', 0.04) !important
-                }
-              }}
-            >
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                  <polyline points="16 17 21 12 16 7"></polyline>
-                  <line x1="21" y1="12" x2="9" y2="12"></line>
-                </svg>
-                <Typography>Log out</Typography>
-              </Box>
-            </MenuItem>
+            {isAuthenticated && (
+              <MenuItem 
+                onClick={handleLogout}
+                sx={{
+                  color: '#dc3545',
+                }}
+              >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                    <polyline points="16 17 21 12 16 7"></polyline>
+                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                  </svg>
+                  <Typography>Log out</Typography>
+                </Box>
+              </MenuItem>
+            )}
           </Menu>
         </Toolbar>
       </AppBar>
@@ -792,16 +1114,20 @@ const Header = ({ user }) => {
               }
             }}
           >
-            <SearchIcon sx={{ fontSize: 16, color: '#555', mr: 1 }} />
+            <LocationOnIcon sx={{ fontSize: 16, color: '#ff6b35', mr: 1 }} />
             <Typography 
               sx={{ 
-                fontSize: '14px', 
-                color: '#4caf50',
-                lineHeight: 1 
+                fontSize: '13px', 
+                color: '#333',
+                flex: 1,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
               }}
             >
-              Search here
+              {location || 'Select location'}
             </Typography>
+            <MyLocationIcon sx={{ fontSize: 16, color: '#999', ml: 1 }} />
           </Box>
         </Box>
       </Box>

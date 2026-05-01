@@ -18,6 +18,7 @@ import {
   useTheme,
   useMediaQuery,
   Divider,
+  Skeleton,
 } from '@mui/material';
 import {
   Search,
@@ -33,7 +34,9 @@ import {
   Share,
 } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
-
+import { useParams, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import axiosInstance from '../utils/axiosConfig';
 
 const HorizontalServiceCard = styled(Card)(({ theme }) => ({
   borderRadius: '12px',
@@ -41,7 +44,7 @@ const HorizontalServiceCard = styled(Card)(({ theme }) => ({
   transition: 'all 0.3s ease',
   border: '1px solid #e0e0e0',
   display: 'flex',
-  height: '200px',
+  height: '250px',
   '&:hover': {
     transform: 'translateY(-2px)',
     boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
@@ -99,50 +102,62 @@ const AcRepairServices = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const isTablet = useMediaQuery(theme.breakpoints.down('md'));
+  const { categoryId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [categoryName, setCategoryName] = useState('Services');
+  const [loading, setLoading] = useState(true);
+  const [services, setServices] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 0 });
 
-  const services = [
-    {
-      id: 1,
-      title: 'City Cool AC Installation',
-      category: 'AC installation',
-      rating: 0,
-      totalRatings: 5,
-      isPopular: true,
-      image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400&auto=format&fit=crop&q=80',
-      location: 'Delhi',
-      description: 'Professional AC installation with warranty and free service for 1 year.',
-    },
-    {
-      id: 2,
-      title: 'AC Installation Advance Cleaning',
-      category: 'AC installation',
-      rating: 5,
-      totalRatings: 5,
-      isPopular: true,
-      location: 'Mumbai',
-      description: 'Advanced cleaning and installation services with 100% satisfaction guarantee.',
-    },
-    {
-      id: 3,
-      title: 'Icon',
-      category: 'Icon icon',
-      rating: 1,
-      totalRatings: 2,
-      isPopular: false,
-      location: 'Bangalore',
-      description: 'Professional icon services with quick response time.',
-    },
-    {
-      id: 4,
-      title: 'Book Now',
-      category: 'Book Now',
-      rating: 4,
-      totalRatings: 6,
-      isPopular: true,
-      location: 'Chennai',
-      description: 'Instant booking available with same day service.',
-    },
-  ];
+  useEffect(() => {
+    if (location.state?.categoryName) {
+      setCategoryName(location.state.categoryName);
+      localStorage.setItem('currentCategoryName', location.state.categoryName);
+    } else if (localStorage.getItem('currentCategoryName')) {
+      setCategoryName(localStorage.getItem('currentCategoryName'));
+    } else {
+      fetchCategoryName(categoryId);
+    }
+    
+    fetchSubcategories(categoryId);
+  }, [categoryId]);
+
+  const fetchSubcategories = async (id) => {
+    try {
+      setLoading(true);
+      const response = await axiosInstance.get('/service-list', {
+        params: { category_id: id, per_page: 10 }
+      });
+      console.log('API Response:', response.data);
+      
+      // Set services data from response
+      setServices(response.data.data || []);
+      setPagination(response.data.pagination);
+      setPriceRange({
+        min: response.data.min || 0,
+        max: response.data.max || 0
+      });
+    } catch (error) {
+      console.error('Error fetching services:', error);
+      setServices([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCategoryName = async (id) => {
+    try {
+      const response = await axiosInstance.get(`/category/${id}`);
+      if (response.data?.name) {
+        setCategoryName(response.data.name);
+        localStorage.setItem('currentCategoryName', response.data.name);
+      }
+    } catch (error) {
+      console.error('Error fetching category:', error);
+    }
+  };
 
   const popularLocations = [
     { name: 'Ac Repair in Delhi', count: '3/7' },
@@ -153,9 +168,31 @@ const AcRepairServices = () => {
     { name: 'Ac Repair in Hyderabad', count: '3/5' },
   ];
 
+  // Loading Skeleton Component
+  const ServiceSkeleton = () => (
+    <HorizontalServiceCard>
+      <ServiceImage>
+        <Skeleton variant="rectangular" width="100%" height="100%" />
+      </ServiceImage>
+      <CardContent sx={{ p: 2, flex: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+          <Skeleton variant="text" width="60%" height={32} />
+          <Skeleton variant="circular" width={32} height={32} />
+        </Box>
+        <Skeleton variant="text" width="90%" />
+        <Skeleton variant="text" width="80%" />
+        <Skeleton variant="text" width="70%" />
+        <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between' }}>
+          <Skeleton variant="rectangular" width="100px" height={36} />
+          <Skeleton variant="rectangular" width="100px" height={36} />
+        </Box>
+      </CardContent>
+    </HorizontalServiceCard>
+  );
+
   return (
     <Box sx={{ bgcolor: '#ffffff', minHeight: '100vh', py: 4 }}>
-      <Container maxWidth="lg">
+      <Container >
         {/* Header Section */}
         <Box sx={{ mb: 4 }}>
           <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2, fontSize: '0.9rem' }}>
@@ -168,7 +205,7 @@ const AcRepairServices = () => {
               <Home sx={{ mr: 0.5 }} fontSize="small" />
               Home
             </Link>
-            <Typography color="#1a1a1a" fontWeight={500}>Ac Repair</Typography>
+            <Typography color="#1a1a1a" fontWeight={500}>{categoryName}</Typography>
           </Breadcrumbs>
 
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
@@ -182,7 +219,7 @@ const AcRepairServices = () => {
                   fontSize: { xs: '1.75rem', md: '2rem' },
                 }}
               >
-                # Ac Repair
+                # {categoryName}
               </Typography>
               <Typography
                 variant="h6"
@@ -192,7 +229,7 @@ const AcRepairServices = () => {
                   fontSize: { xs: '1rem', md: '1.125rem' },
                 }}
               >
-                Discover professional ac repair services in your area
+                Discover professional {categoryName.toLowerCase()} services in your area
               </Typography>
             </Box>
             <IconButton sx={{ color: '#666' }}>
@@ -219,8 +256,8 @@ const AcRepairServices = () => {
             </IconButton>
             <InputBase
               sx={{ ml: 1, flex: 1, fontSize: '0.95rem' }}
-              placeholder="Search for AC repair services..."
-              inputProps={{ 'aria-label': 'search ac repair' }}
+              placeholder={`Search for ${categoryName.toLowerCase()} services...`}
+              inputProps={{ 'aria-label': `search ${categoryName.toLowerCase()}` }}
             />
             <IconButton sx={{ p: '10px', color: '#666' }}>
               <LocationOn />
@@ -247,6 +284,20 @@ const AcRepairServices = () => {
             </Button>
           </Paper>
         </Box>
+
+        {priceRange.max > 0 && (
+          <Box sx={{ mb: 2, display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Typography variant="body2" color="text.secondary">
+              Price Range:
+            </Typography>
+            <Chip 
+              label={`₹${priceRange.min} - ₹${priceRange.max}`}
+              size="small"
+              sx={{ backgroundColor: '#f0f0f0' }}
+            />
+          </Box>
+        )}
+
         <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Whatshot sx={{ color: '#ff6b35', fontSize: '1.5rem' }} />
           <Typography
@@ -256,184 +307,254 @@ const AcRepairServices = () => {
               color: '#1a1a1a',
             }}
           >
-            Available Services
+            Available Services ({pagination?.total_items || 0})
           </Typography>
         </Box>
+
         <Grid container spacing={4}>
           <Grid size={{ xs: 12, md: 8 }}>
             <Stack spacing={2}>
-              {services.map((service) => (
-                <HorizontalServiceCard key={service.id}>
-                  <ServiceImage>
-                    {service.isPopular && <PopularTag>POPULAR</PopularTag>}
-                    <img
-                      src={service.image}
-                      alt={service.title}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        borderRadius: '8px',
-                      }}
-                    />
-                  </ServiceImage>
-
-
-                  <CardContent sx={{
-                    p: 2,
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between'
-                  }}>
-                    {/* Top Section */}
-                    <Box>
-                      <Box sx={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        mb: 1
-                      }}>
-                        <Typography
-                          variant="h6"
-                          sx={{
-                            fontWeight: 600,
-                            fontSize: '1.25rem',
-                            color: '#1a1a1a',
-                          }}
-                        >
-                          {service.title}
-                        </Typography>
-                        <IconButton size="small">
-                          <FavoriteBorder sx={{ color: '#666' }} />
-                        </IconButton>
-                      </Box>
-
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          color: '#666',
-                          mb: 1,
-                          fontSize: '0.95rem',
-                          lineHeight: 1.5,
+              {loading ? (
+                // Show skeletons while loading
+                <>
+                  <ServiceSkeleton />
+                  <ServiceSkeleton />
+                  <ServiceSkeleton />
+                </>
+              ) : services.length > 0 ? (
+                // Map through services data
+                services.map((service) => (
+                  <HorizontalServiceCard key={service.id}>
+                    <ServiceImage>
+                      {service.is_featured === 1 && <PopularTag>POPULAR</PopularTag>}
+                      <img
+                        src={service.attchments?.[0] || service.provider_image || '/placeholder-image.jpg'}
+                        alt={service.name}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
                         }}
-                      >
-                        {service.description}
-                      </Typography>
-                    </Box>
+                        onError={(e) => {
+                          e.target.src = '/placeholder-image.jpg';
+                        }}
+                      />
+                    </ServiceImage>
 
-                    {/* Bottom Section */}
-                    <Box>
-                      <Box sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 2,
-                        mb: 2,
-                        flexWrap: 'wrap'
-                      }}>
-                        <Chip
-                          label={service.category}
-                          size="small"
-                          sx={{
-                            backgroundColor: '#f0f0f0',
-                            color: '#666',
-                            fontWeight: 500,
-                            fontSize: '0.85rem',
-                          }}
-                        />
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <LocationOn sx={{ color: '#ff6b35', fontSize: '1rem' }} />
-                          <Typography variant="body2" color="#666" fontWeight={500}>
-                            {service.location}
+                    <CardContent sx={{
+                      p: 2,
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between'
+                    }}>
+                      {/* Top Section */}
+                      <Box>
+                        <Box sx={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          mb: 1
+                        }}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              fontWeight: 600,
+                              fontSize: '1.25rem',
+                              color: '#1a1a1a',
+                            }}
+                          >
+                            {service.name}
                           </Typography>
+                          <IconButton size="small">
+                            <FavoriteBorder sx={{ color: '#666' }} />
+                          </IconButton>
                         </Box>
 
-                        <RatingChip
-                          icon={
-                            <Rating
-                              value={service.rating}
-                              readOnly
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: '#666',
+                            mb: 1,
+                            fontSize: '0.95rem',
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {service.description && service.description.split(' ').length > 30
+                            ? service.description.split(' ').slice(0, 30).join(' ') + '...'
+                            : service.description || `Professional ${service.subcategory_name || service.category_name} service at best price.`}
+                        </Typography>
+                      </Box>
+
+                      {/* Bottom Section */}
+                      <Box>
+                        <Box sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 2,
+                          mb: 2,
+                          flexWrap: 'wrap'
+                        }}>
+                          <Chip
+                            label={service.subcategory_name || service.category_name}
+                            size="small"
+                            sx={{
+                              backgroundColor: '#f0f0f0',
+                              color: '#666',
+                              fontWeight: 500,
+                              fontSize: '0.85rem',
+                            }}
+                          />
+
+                          {service.service_address_mapping?.[0]?.provider_address_mapping?.address && (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <LocationOn sx={{ color: '#ff6b35', fontSize: '1rem' }} />
+                              <Typography variant="body2" color="#666" fontWeight={500}>
+                                {service.service_address_mapping[0].provider_address_mapping.address}
+                              </Typography>
+                            </Box>
+                          )}
+
+                          <RatingChip
+                            icon={
+                              <Rating
+                                value={service.total_rating || 0}
+                                readOnly
+                                size="small"
+                                emptyIcon={<StarBorder sx={{ color: '#ddd', fontSize: '1rem' }} />}
+                                icon={<Star sx={{ color: '#ffb400', fontSize: '1rem' }} />}
+                              />
+                            }
+                            label={`(${service.total_rating || 0}/5 • ${service.total_review || 0} reviews)`}
+                          />
+
+                          {service.discount && service.discount > 0 && (
+                            <Chip
+                              label={`${service.discount}% OFF`}
                               size="small"
-                              emptyIcon={<StarBorder sx={{ color: '#ddd', fontSize: '1rem' }} />}
-                              icon={<Star sx={{ color: '#ffb400', fontSize: '1rem' }} />}
+                              sx={{
+                                backgroundColor: '#ff6b3510',
+                                color: '#ff6b35',
+                                fontWeight: 600,
+                              }}
                             />
-                          }
-                          label={`(${service.rating}/${service.totalRatings})`}
-                        />
-                      </Box>
+                          )}
+                        </Box>
 
-                      <Box sx={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}>
-                        <Button
-                          variant="outlined"
-                          startIcon={<Chat />}
-                          sx={{
-                            borderColor: '#ff6b35',
-                            color: '#ff6b35',
-                            borderRadius: '8px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            fontSize: '0.9rem',
-                            px: 2,
-                            '&:hover': {
-                              borderColor: '#e55a2b',
-                              backgroundColor: '#ff6b3510',
-                            },
-                          }}
-                        >
-                          Chat Now
-                        </Button>
+                        <Box sx={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center'
+                        }}>
+                          <Box>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: '#999',
+                                textDecoration: service.discount ? 'line-through' : 'none',
+                                fontSize: '0.85rem',
+                              }}
+                            >
+                              {service.price_format}
+                            </Typography>
+                            {service.discount && service.discount > 0 && (
+                              <Typography
+                                variant="h6"
+                                sx={{
+                                  color: '#ff6b35',
+                                  fontWeight: 700,
+                                  fontSize: '1.1rem',
+                                }}
+                              >
+                                ₹{Math.floor(service.price * (1 - service.discount / 100))}
+                              </Typography>
+                            )}
+                            <Typography variant="caption" color="text.secondary">
+                              Duration: {service.duration}
+                            </Typography>
+                          </Box>
 
-                        <Button
-                          variant="contained"
-                          startIcon={<Phone />}
-                          sx={{
-                            backgroundColor: '#ff6b35',
-                            color: 'white',
-                            borderRadius: '8px',
-                            textTransform: 'none',
-                            fontWeight: 600,
-                            fontSize: '0.9rem',
-                            px: 2,
-                            '&:hover': {
-                              backgroundColor: '#e55a2b',
-                            },
-                          }}
-                        >
-                          Book Now
-                        </Button>
+                          <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                              variant="outlined"
+                              startIcon={<Chat />}
+                              sx={{
+                                borderColor: '#ff6b35',
+                                color: '#ff6b35',
+                                borderRadius: '8px',
+                                textTransform: 'none',
+                                fontWeight: 600,
+                                fontSize: '0.9rem',
+                                px: 2,
+                                '&:hover': {
+                                  borderColor: '#e55a2b',
+                                  backgroundColor: '#ff6b3510',
+                                },
+                              }}
+                            >
+                              Chat Now
+                            </Button>
+
+                            <Button
+                              variant="contained"
+                              startIcon={<Phone />}
+                              sx={{
+                                backgroundColor: '#ff6b35',
+                                color: 'white',
+                                borderRadius: '8px',
+                                textTransform: 'none',
+                                fontWeight: 600,
+                                fontSize: '0.9rem',
+                                px: 2,
+                                '&:hover': {
+                                  backgroundColor: '#e55a2b',
+                                },
+                              }}
+                            >
+                              Book Now
+                            </Button>
+                          </Box>
+                        </Box>
                       </Box>
-                    </Box>
-                  </CardContent>
-                </HorizontalServiceCard>
-              ))}
+                    </CardContent>
+                  </HorizontalServiceCard>
+                ))
+              ) : (
+                // Show no data message
+                <Box sx={{ textAlign: 'center', py: 8 }}>
+                  <Typography variant="h6" color="text.secondary">
+                    No services found
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    Try adjusting your search or check back later
+                  </Typography>
+                </Box>
+              )}
             </Stack>
 
-            <Box sx={{ textAlign: 'center', mt: 4 }}>
-              <Button
-                variant="outlined"
-                sx={{
-                  borderColor: '#ff6b35',
-                  color: '#ff6b35',
-                  borderRadius: '8px',
-                  px: 4,
-                  py: 1.5,
-                  textTransform: 'none',
-                  fontWeight: 600,
-                  fontSize: '1rem',
-                  '&:hover': {
-                    borderColor: '#e55a2b',
-                    backgroundColor: '#ff6b3510',
-                  },
-                }}
-              >
-                View More Services
-              </Button>
-            </Box>
+            {pagination && pagination.totalPages > 1 && (
+              <Box sx={{ textAlign: 'center', mt: 4 }}>
+                <Button
+                  variant="outlined"
+                  sx={{
+                    borderColor: '#ff6b35',
+                    color: '#ff6b35',
+                    borderRadius: '8px',
+                    px: 4,
+                    py: 1.5,
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    fontSize: '1rem',
+                    '&:hover': {
+                      borderColor: '#e55a2b',
+                      backgroundColor: '#ff6b3510',
+                    },
+                  }}
+                >
+                  View More Services
+                </Button>
+              </Box>
+            )}
           </Grid>
 
           <Grid size={{ xs: 12, md: 4 }}>
@@ -517,58 +638,6 @@ const AcRepairServices = () => {
                 </Button>
               </CardContent>
             </Card>
-
-            {/* Windows Activation Banner */}
-            <Card
-              sx={{
-                borderRadius: '12px',
-                backgroundColor: '#e8f4fd',
-                border: '2px solid #0078d4',
-                position: 'relative',
-                overflow: 'hidden',
-              }}
-            >
-              <CardContent sx={{ p: 3 }}>
-                <Typography
-                  variant="h6"
-                  sx={{
-                    fontWeight: 700,
-                    color: '#1a1a1a',
-                    mb: 1,
-                  }}
-                >
-                  Activate Windows
-                </Typography>
-                <Typography
-                  variant="body2"
-                  sx={{
-                    color: '#666',
-                    mb: 3,
-                    fontSize: '0.95rem',
-                  }}
-                >
-                  Go to Settings to activate Windows.
-                </Typography>
-                <Button
-                  variant="contained"
-                  fullWidth
-                  sx={{
-                    backgroundColor: '#0078d4',
-                    color: 'white',
-                    borderRadius: '8px',
-                    textTransform: 'none',
-                    fontWeight: 600,
-                    py: 1.5,
-                    fontSize: '0.95rem',
-                    '&:hover': {
-                      backgroundColor: '#106ebe',
-                    },
-                  }}
-                >
-                  Go to Settings
-                </Button>
-              </CardContent>
-            </Card>
           </Grid>
         </Grid>
 
@@ -582,8 +651,8 @@ const AcRepairServices = () => {
               fontSize: '0.95rem',
             }}
           >
-            Find the best AC repair services near you. All our service providers are verified,
-            rated by real customers, and ready to help with your AC installation, repair,
+            Find the best {categoryName.toLowerCase()} services near you. All our service providers are verified,
+            rated by real customers, and ready to help with your installation, repair,
             and maintenance needs.
           </Typography>
         </Box>

@@ -10,7 +10,13 @@ import {
     InputAdornment,
     Checkbox,
     FormControlLabel,
-    IconButton
+    IconButton,
+    Select,
+    MenuItem,
+    FormControl,
+    FormHelperText,
+    Alert,
+    CircularProgress
 } from '@mui/material';
 import {
     Person,
@@ -18,11 +24,15 @@ import {
     Email,
     AccountCircle,
     Visibility,
-    VisibilityOff
+    VisibilityOff,
+    PersonAdd
 } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import logo from '../../assets/logo.webp';
 
 const SimpleRegisterForm = () => {
+    const navigate = useNavigate();
     const [formData, setFormData] = useState({
         username: '',
         firstName: '',
@@ -30,12 +40,16 @@ const SimpleRegisterForm = () => {
         email: '',
         password: '',
         confirmPassword: '',
+        userType: '', // Changed from role to userType to match API
         agreeToTerms: false,
     });
     
     const [errors, setErrors] = useState({});
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [apiError, setApiError] = useState('');
+    const [apiSuccess, setApiSuccess] = useState('');
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -49,6 +63,10 @@ const SimpleRegisterForm = () => {
                 ...errors,
                 [name]: '',
             });
+        }
+        // Clear API errors when user makes changes
+        if (apiError) {
+            setApiError('');
         }
     };
 
@@ -79,6 +97,11 @@ const SimpleRegisterForm = () => {
             newErrors.email = 'Please enter a valid email';
         }
         
+        // User Type validation
+        if (!formData.userType) {
+            newErrors.userType = 'Please select a user type';
+        }
+        
         // Password validation
         if (!formData.password) {
             newErrors.password = 'Password is required';
@@ -93,22 +116,105 @@ const SimpleRegisterForm = () => {
             newErrors.confirmPassword = 'Passwords do not match';
         }
         
-      
+        // Terms validation
+        if (!formData.agreeToTerms) {
+            newErrors.agreeToTerms = 'You must agree to the Terms of Service and Privacy Policy';
+        }
         
         return newErrors;
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         const validationErrors = validateForm();
         
         if (Object.keys(validationErrors).length === 0) {
-            console.log('Registration data:', formData);
-            // Add your registration API call here
+            setLoading(true);
+            setApiError('');
+            setApiSuccess('');
+            
+            try {
+                // Prepare data for API
+                const registrationData = {
+                    username: formData.username,
+                    first_name: formData.firstName,
+                    last_name: formData.lastName,
+                    email: formData.email,
+                    password: formData.password,
+                    user_type: formData.userType,
+                    status: 1
+                };
+                
+                console.log('Sending registration data:', registrationData);
+                
+                // Make API call
+                const response = await axios.post('https://www.callnowus.com/api/register', registrationData, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                    }
+                });
+                
+                if (response.data) {
+                    setApiSuccess('Registration successful! Redirecting to login...');
+                    
+                    // Clear form
+                    setFormData({
+                        username: '',
+                        firstName: '',
+                        lastName: '',
+                        email: '',
+                        password: '',
+                        confirmPassword: '',
+                        userType: '',
+                        agreeToTerms: false,
+                    });
+                    
+                    // Redirect to login after 2 seconds
+                    setTimeout(() => {
+                        navigate('/login');
+                    }, 2000);
+                }
+            } catch (error) {
+                console.error('Registration error:', error);
+                
+                if (error.response) {
+                    // Server responded with error
+                    const errorData = error.response.data;
+                    
+                    if (errorData.errors) {
+                        // Handle validation errors from server
+                        const serverErrors = {};
+                        Object.keys(errorData.errors).forEach(key => {
+                            serverErrors[key] = errorData.errors[key][0];
+                        });
+                        setErrors(serverErrors);
+                    } else if (errorData.message) {
+                        setApiError(errorData.message);
+                    } else {
+                        setApiError('Registration failed. Please try again.');
+                    }
+                } else if (error.request) {
+                    // Request was made but no response
+                    setApiError('Network error. Please check your connection.');
+                } else {
+                    // Something else happened
+                    setApiError('An unexpected error occurred. Please try again.');
+                }
+            } finally {
+                setLoading(false);
+            }
         } else {
             setErrors(validationErrors);
         }
     };
+
+    // User type options
+    const userTypeOptions = [
+        { value: 'user', label: 'User', icon: <Person sx={{ fontSize: '20px' }} /> },
+        { value: 'admin', label: 'Admin', icon: <PersonAdd sx={{ fontSize: '20px' }} /> },
+        { value: 'provider', label: 'Provider', icon: <AccountCircle sx={{ fontSize: '20px' }} /> }
+    ];
 
     return (
         <Container
@@ -117,8 +223,8 @@ const SimpleRegisterForm = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                height: '100vh',
-                
+                minHeight: '100vh',
+                py: 4
             }}
         >
             <Paper
@@ -171,13 +277,76 @@ const SimpleRegisterForm = () => {
                     </Typography>
                 </Box>
 
+                {apiError && (
+                    <Alert severity="error" sx={{ mb: 2, borderRadius: '8px' }} onClose={() => setApiError('')}>
+                        {apiError}
+                    </Alert>
+                )}
+
+                {apiSuccess && (
+                    <Alert severity="success" sx={{ mb: 2, borderRadius: '8px' }}>
+                        {apiSuccess}
+                    </Alert>
+                )}
+
                 <form onSubmit={handleSubmit}>
-               
+                    {/* Username Field */}
+                    <Box sx={{ mb: 1 }}>
+                        <Typography
+                            variant="subtitle2"
+                            sx={{
+                                fontWeight: 600,
+                                color: '#333',
+                                mb: 1
+                            }}
+                        >
+                            Username
+                            <Box component="span" sx={{ color: '#d32f2f', ml: 0.5 }}>
+                                *
+                            </Box>
+                        </Typography>
+                        <TextField
+                            fullWidth
+                            name="username"
+                            placeholder="Enter Username"
+                            value={formData.username}
+                            onChange={handleChange}
+                            error={!!errors.username}
+                            helperText={errors.username}
+                            disabled={loading}
+                            InputProps={{
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <Person sx={{ 
+                                            color: errors.username ? '#d32f2f' : '#666' 
+                                        }} />
+                                    </InputAdornment>
+                                ),
+                            }}
+                            variant="outlined"
+                            size="small"
+                            sx={{
+                                '& .MuiOutlinedInput-root': {
+                                    borderRadius: '8px',
+                                    '&.Mui-error': {
+                                        '& fieldset': {
+                                            borderColor: '#d32f2f'
+                                        }
+                                    }
+                                },
+                                '& .MuiFormHelperText-root': {
+                                    fontSize: '0.75rem',
+                                    marginLeft: 0,
+                                    marginTop: 0.5
+                                }
+                            }}
+                        />
+                    </Box>
 
                     <Box sx={{ 
                         display: 'flex', 
                         gap: 2,
-                        mb: 2 
+                        mb: 1 
                     }}>
                         {/* First Name Field */}
                         <Box sx={{ flex: 1 }}>
@@ -202,6 +371,7 @@ const SimpleRegisterForm = () => {
                                 onChange={handleChange}
                                 error={!!errors.firstName}
                                 helperText={errors.firstName}
+                                disabled={loading}
                                 InputProps={{
                                     startAdornment: (
                                         <InputAdornment position="start">
@@ -254,6 +424,7 @@ const SimpleRegisterForm = () => {
                                 onChange={handleChange}
                                 error={!!errors.lastName}
                                 helperText={errors.lastName}
+                                disabled={loading}
                                 InputProps={{
                                     startAdornment: (
                                         <InputAdornment position="start">
@@ -285,7 +456,7 @@ const SimpleRegisterForm = () => {
                     </Box>
 
                     {/* Email Field */}
-                    <Box sx={{ mb: 2 }}>
+                    <Box sx={{ mb: 1 }}>
                         <Typography
                             variant="subtitle2"
                             sx={{
@@ -302,11 +473,13 @@ const SimpleRegisterForm = () => {
                         <TextField
                             fullWidth
                             name="email"
+                            type="email"
                             placeholder="Enter Email"
                             value={formData.email}
                             onChange={handleChange}
                             error={!!errors.email}
                             helperText={errors.email}
+                            disabled={loading}
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -336,10 +509,70 @@ const SimpleRegisterForm = () => {
                         />
                     </Box>
 
+                    {/* User Type Selection Dropdown */}
+                    <Box sx={{ mb: 1 }}>
+                        <Typography
+                            variant="subtitle2"
+                            sx={{
+                                fontWeight: 600,
+                                color: '#333',
+                                mb: 1
+                            }}
+                        >
+                            User Type
+                            <Box component="span" sx={{ color: '#d32f2f', ml: 0.5 }}>
+                                *
+                            </Box>
+                        </Typography>
+                        <FormControl 
+                            fullWidth 
+                            size="small"
+                            error={!!errors.userType}
+                        >
+                            <Select
+                                name="userType"
+                                value={formData.userType}
+                                onChange={handleChange}
+                                displayEmpty
+                                disabled={loading}
+                                sx={{
+                                    borderRadius: '8px',
+                                    '& .MuiOutlinedInput-notchedOutline': {
+                                        borderColor: errors.userType ? '#d32f2f' : '#e0e0e0',
+                                    },
+                                    '&:hover .MuiOutlinedInput-notchedOutline': {
+                                        borderColor: errors.userType ? '#d32f2f' : '#1a73e8',
+                                    },
+                                    '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                                        borderColor: errors.userType ? '#d32f2f' : '#1a73e8',
+                                    }
+                                }}
+                            >
+                                <MenuItem value="" disabled>
+                                    <em>Select User Type</em>
+                                </MenuItem>
+                                {userTypeOptions.map((option) => (
+                                    <MenuItem key={option.value} value={option.value}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                            {option.icon}
+                                            <span>{option.label}</span>
+                                        </Box>
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                            {errors.userType && (
+                                <FormHelperText sx={{ fontSize: '0.75rem', marginLeft: 0 }}>
+                                    {errors.userType}
+                                </FormHelperText>
+                            )}
+                        </FormControl>
+                    </Box>
+
                     {/* Two Column Layout for Password and Confirm Password */}
                     <Box sx={{ 
                         display: 'flex', 
-                        mb: 2 
+                        gap: 2,
+                        mb: 1 
                     }}>
                         {/* Password Field */}
                         <Box sx={{ flex: 1 }}>
@@ -365,6 +598,7 @@ const SimpleRegisterForm = () => {
                                 onChange={handleChange}
                                 error={!!errors.password}
                                 helperText={errors.password}
+                                disabled={loading}
                                 InputProps={{
                                     startAdornment: (
                                         <InputAdornment position="start">
@@ -379,6 +613,7 @@ const SimpleRegisterForm = () => {
                                                 size="small"
                                                 onClick={() => setShowPassword(!showPassword)}
                                                 edge="end"
+                                                disabled={loading}
                                             >
                                                 {showPassword ? <VisibilityOff /> : <Visibility />}
                                             </IconButton>
@@ -405,10 +640,75 @@ const SimpleRegisterForm = () => {
                             />
                         </Box>
 
+                        {/* Confirm Password Field */}
+                        <Box sx={{ flex: 1 }}>
+                            <Typography
+                                variant="subtitle2"
+                                sx={{
+                                    fontWeight: 600,
+                                    color: '#333',
+                                    mb: 1
+                                }}
+                            >
+                                Confirm Password
+                                <Box component="span" sx={{ color: '#d32f2f', ml: 0.5 }}>
+                                    *
+                                </Box>
+                            </Typography>
+                            <TextField
+                                fullWidth
+                                name="confirmPassword"
+                                type={showConfirmPassword ? 'text' : 'password'}
+                                placeholder="Confirm Password"
+                                value={formData.confirmPassword}
+                                onChange={handleChange}
+                                error={!!errors.confirmPassword}
+                                helperText={errors.confirmPassword}
+                                disabled={loading}
+                                InputProps={{
+                                    startAdornment: (
+                                        <InputAdornment position="start">
+                                            <Lock sx={{ 
+                                                color: errors.confirmPassword ? '#d32f2f' : '#666' 
+                                            }} />
+                                        </InputAdornment>
+                                    ),
+                                    endAdornment: (
+                                        <InputAdornment position="end">
+                                            <IconButton
+                                                size="small"
+                                                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                                edge="end"
+                                                disabled={loading}
+                                            >
+                                                {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                                            </IconButton>
+                                        </InputAdornment>
+                                    ),
+                                }}
+                                variant="outlined"
+                                size="small"
+                                sx={{
+                                    '& .MuiOutlinedInput-root': {
+                                        borderRadius: '8px',
+                                        '&.Mui-error': {
+                                            '& fieldset': {
+                                                borderColor: '#d32f2f'
+                                            }
+                                        }
+                                    },
+                                    '& .MuiFormHelperText-root': {
+                                        fontSize: '0.75rem',
+                                        marginLeft: 0,
+                                        marginTop: 0.5
+                                    }
+                                }}
+                            />
+                        </Box>
                     </Box>
 
-
-                    <Box sx={{ mb: 2 }}>
+                    {/* Terms and Conditions */}
+                    <Box sx={{ mb: 1 }}>
                         <FormControlLabel
                             control={
                                 <Checkbox
@@ -416,17 +716,17 @@ const SimpleRegisterForm = () => {
                                     checked={formData.agreeToTerms}
                                     onChange={handleChange}
                                     size="small"
+                                    disabled={loading}
                                     sx={{
                                         color: errors.agreeToTerms ? '#d32f2f' : '#1a73e8',
                                         '&.Mui-checked': {
                                             color: errors.agreeToTerms ? '#d32f2f' : '#1a73e8',
-                                            padding:'0px 5px'
                                         },
                                     }}
                                 />
                             }
                             label={
-                                <Typography variant="body2" sx={{ color: errors.agreeToTerms ? '#d32f2f' : '#333',mt:1 }}>
+                                <Typography variant="body2" sx={{ color: errors.agreeToTerms ? '#d32f2f' : '#333' }}>
                                     I agree to the{' '}
                                     <Link href="/terms" sx={{ color: '#1a73e8', textDecoration: 'none', fontWeight: 500 }}>
                                         Terms of Service
@@ -439,13 +739,10 @@ const SimpleRegisterForm = () => {
                             }
                             sx={{
                                 alignItems: 'flex-start',
-                                '& .MuiFormControlLabel-label': {
-                                 
-                                }
                             }}
                         />
                         {errors.agreeToTerms && (
-                            <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5, ml: 4 }}>
+                            <Typography variant="caption" color="error" sx={{ display: 'block', ml: 4 }}>
                                 {errors.agreeToTerms}
                             </Typography>
                         )}
@@ -456,6 +753,7 @@ const SimpleRegisterForm = () => {
                         fullWidth
                         type="submit"
                         variant="contained"
+                        disabled={loading}
                         sx={{
                             mb: 2,
                             backgroundColor: '#1a73e8',
@@ -468,9 +766,12 @@ const SimpleRegisterForm = () => {
                             '&:hover': {
                                 backgroundColor: '#0d62d9',
                             },
+                            '&.Mui-disabled': {
+                                backgroundColor: '#ccc',
+                            }
                         }}
                     >
-                        Create Account
+                        {loading ? <CircularProgress size={24} color="inherit" /> : 'Create Account'}
                     </Button>
 
                     <Box sx={{ textAlign: 'center' }}>

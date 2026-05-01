@@ -24,6 +24,7 @@ import {
 import {
   Favorite,
   FavoriteBorder,
+  
   ChevronRight,
   Search,
   LocationOn,
@@ -36,8 +37,12 @@ import {
   PlayArrow,
   Pause
 } from '@mui/icons-material';
+// import CircularProgress from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
+import axiosInstance from '../utils/axiosConfig';
+import axios from 'axios';
+
 
 
 const ServiceBox = styled(Box)(({ theme }) => ({
@@ -196,12 +201,13 @@ const ExploreButton = styled(Box)(({ theme }) => ({
 
 
 
-// Slider Component
+
 const ImageSlider = ({ images }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [activeStep, setActiveStep] = useState(0);
   const maxSteps = images.length;
+
 
   const handleNext = () => {
     setActiveStep((prevActiveStep) => (prevActiveStep + 1) % maxSteps);
@@ -325,6 +331,11 @@ const HomePage = () => {
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const isSmallMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [favorites, setFavorites] = useState({});
+  const [categories, setCategories] = useState([]);
+    const [loadingCategories, setLoadingCategories] = useState(true);
+  const [categoryPagination, setCategoryPagination] = useState(null);
+  const [slider,setSlider]=useState([])
+  const [topServices,setTopServices]=useState([])
 const navigate=useNavigate()
   const toggleFavorite = (id) => {
     setFavorites(prev => ({
@@ -333,44 +344,107 @@ const navigate=useNavigate()
     }));
   };
 
-  const pageData = {
-    slider: [
-      {
-        id: 1,
-        service_name: 'AC Repair',
-        slider_image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=800&auto=format&fit=crop',
-        type_id: 1
-      },
-      {
-        id: 2,
-        service_name: 'Plumbing Service',
-        slider_image: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=800&auto=format&fit=crop',
-        type_id: 2
-      },
-      {
-        id: 3,
-        service_name: 'Electrical Services',
-        slider_image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=800&auto=format&fit=crop',
-        type_id: 3
+
+ useEffect(() => {
+    axios
+      .get("https://demo.callnowus.com/api/category-list", {
+        headers: {
+          Accept: "application/json",
+        },
+      })
+      .then((response) => {
+        console.log("API RESPONSE:", response.data);
+        console.log("CATEGORY ARRAY:", response.data.data);
+
+        if (response.data && response.data.data) {
+          setCategories(response.data.data);
+        } else {
+          setCategories([]);
+        }
+
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("API ERROR:", err);
+        setError("Failed to load categories");
+        setLoading(false);
+      });
+  }, []);
+ 
+  
+
+  const fetchCategories = async (page = 'all') => {
+    try {
+      setLoadingCategories(true);
+      const response = await axiosInstance.get('/category-list', {
+        params: {
+          page: page,
+          per_page: 15,
+        }
+      });
+
+      if (response.data && response.data.data) {
+        setCategories(response.data.data);
+        setCategoryPagination(response.data.pagination);
       }
-    ],
-    category: [
-      { id: 1, name: 'AC Repair', category_image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400&auto=format&fit=crop&q=80' },
-      { id: 2, name: 'Plumbing', category_image: 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=400&auto=format&fit=crop&q=80' },
-      { id: 3, name: 'Electrician', category_image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=400&auto=format&fit=crop&q=80' },
-      { id: 4, name: 'Carpenter', category_image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400&auto=format&fit=crop&q=80' },
-      { id: 5, name: 'Painter', category_image: 'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=400&auto=format&fit=crop&q=80' },
-      { id: 6, name: 'Cleaning', category_image: 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&auto=format&fit=crop&q=80' },
-      { id: 7, name: 'Pest Control', category_image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&auto=format&fit=crop&q=80' },
-      { id: 8, name: 'Appliance Repair', category_image: 'https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=400&auto=format&fit=crop&q=80' },
-      { id: 9, name: 'Car Wash', category_image: 'https://images.unsplash.com/photo-1565689221354-d87f85d4aee2?w=400&auto=format&fit=crop&q=80' },
-      { id: 10, name: 'Gardening', category_image: 'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?w=400&auto=format&fit=crop&q=80' },
-      { id: 11, name: 'Cleaning', category_image: 'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?w=400&auto=format&fit=crop&q=80' },
-      { id: 12, name: 'Pest Control', category_image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&auto=format&fit=crop&q=80' },
-      { id: 13, name: 'Appliance Repair', category_image: 'https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?w=400&auto=format&fit=crop&q=80' },
-      { id: 14, name: 'Car Wash', category_image: 'https://images.unsplash.com/photo-1565689221354-d87f85d4aee2?w=400&auto=format&fit=crop&q=80' },
-      { id: 15, name: 'Gardening', category_image: 'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?w=400&auto=format&fit=crop&q=80' }
-    ],
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    } finally {
+      // setLoadingCategories(false);
+    }
+  };
+  const fetchSlider = async () => {
+    try {
+      setLoadingCategories(true);
+      const response = await axiosInstance.get('/slider-list', {
+        params: {
+          per_page: 15,
+        }
+      });
+
+      if (response.data && response.data.data) {
+        console.log('img',response.data.data)
+        setSlider(response.data.data);
+        setCategoryPagination(response.data.pagination);
+      }
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    } finally {
+      // setLoadingCategories(false);
+    }
+  };
+
+  const fetchTopServices = async (page = 1) => {
+    try {
+      setLoadingCategories(true);
+      const response = await axiosInstance.get('/top-rated-service', {
+        params: {
+          per_page: 15,
+          is_featured: 1,
+          page: page
+        }
+      });
+
+      if (response.data && response.data.data) {
+        setTopServices(response.data.data);
+        // setCategoryPagination(response.data.pagination);
+      }
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    } finally {
+      // setLoadingCategories(false);
+    }
+  };
+
+   useEffect(() => {
+    fetchCategories();
+    fetchSlider()
+    fetchTopServices()
+  }, []);
+
+  const pageData = {
+ 
+  
     featured_service: [
       {
         id: 1,
@@ -519,152 +593,167 @@ const navigate=useNavigate()
   };
 
 
-  const AutoSlider = ({ images }) => {
-    const theme = useTheme();
-    const [activeStep, setActiveStep] = useState(0);
-    const [autoPlay, setAutoPlay] = useState(true);
-    const maxSteps = images.length;
-
-    // Auto-play effect
-    useEffect(() => {
-      let interval;
-      if (autoPlay) {
-        interval = setInterval(() => {
-          setActiveStep((prevActiveStep) => (prevActiveStep + 1) % maxSteps);
-        }, 2000); // Change every 2 seconds
-      }
-      return () => clearInterval(interval);
-    }, [autoPlay, maxSteps]);
-
-    const handleNext = () => {
-      setActiveStep((prevActiveStep) => (prevActiveStep + 1) % maxSteps);
-    };
-
-    const handleBack = () => {
-      setActiveStep((prevActiveStep) =>
-        prevActiveStep === 0 ? maxSteps - 1 : prevActiveStep - 1
-      );
-    };
-
-   
-
-    return (
-      <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
-        <Box
-          component="img"
-          sx={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            display: 'block',
-            borderRadius: '12px'
-          }}
-          src={images[activeStep].slider_image}
-          alt={images[activeStep].service_name}
-        />
-
-        {/* Content Overlay */}
-        <Box sx={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          bgcolor: 'rgba(0,0,0,0.7)',
-          color: 'white',
-          p: { xs: 2, sm: 3, md: 4 }
-        }}>
-          <Typography variant="h5" sx={{
-            fontWeight: 600,
-            fontSize: { xs: '1.1rem', sm: '1.5rem', md: '1.75rem', lg: '2rem' },
-            mb: 1
-          }}>
-            {images[activeStep].service_name}
-          </Typography>
+ const AutoSlider = ({ images }) => {
+  const [activeStep, setActiveStep] = useState(0);
+  const [autoPlay, setAutoPlay] = useState(true);
+  const maxSteps = images?.length;
 
 
-        </Box>
+  useEffect(() => {
+    let interval;
+    if (autoPlay && maxSteps > 0) {
+      interval = setInterval(() => {
+        setActiveStep((prevActiveStep) => (prevActiveStep + 1) % maxSteps);
+      }, 4000);
+    }
+    return () => clearInterval(interval);
+  }, [autoPlay, maxSteps]);
 
-        {/* Navigation Controls */}
-        <Box sx={{
-          position: 'absolute',
-          bottom: 20,
-          right: 20,
-          display: 'flex',
-          gap: 1,
-          alignItems: 'center'
-        }}>
-          <MuiIconButton
-            onClick={() => setAutoPlay(!autoPlay)}
-            sx={{
-              bgcolor: 'rgba(255,255,255,0.9)',
-              '&:hover': { bgcolor: 'white' }
-            }}
-            size="small"
-          >
-            {autoPlay ? <Pause /> : <PlayArrow />}
-          </MuiIconButton>
+  const handleNext = () => {
+    setActiveStep((prevActiveStep) => (prevActiveStep + 1) % maxSteps);
+  };
 
-          <MuiIconButton
-            onClick={handleBack}
-            sx={{
-              bgcolor: 'rgba(255,255,255,0.9)',
-              '&:hover': { bgcolor: 'white' }
-            }}
-            size="small"
-          >
-            <KeyboardArrowLeft />
-          </MuiIconButton>
-
-          <MuiIconButton
-            onClick={handleNext}
-            sx={{
-              bgcolor: 'rgba(255,255,255,0.9)',
-              '&:hover': { bgcolor: 'white' }
-            }}
-            size="small"
-          >
-            <KeyboardArrowRight />
-          </MuiIconButton>
-        </Box>
-
-        {/* Dots Indicator */}
-        <MobileStepper
-          variant="dots"
-          steps={maxSteps}
-          position="static"
-          activeStep={activeStep}
-          sx={{
-            position: 'absolute',
-            bottom: 10,
-            left: 0,
-            right: 0,
-            bgcolor: 'transparent',
-            justifyContent: 'center',
-            '& .MuiMobileStepper-dot': {
-              width: 10,
-              height: 10,
-              backgroundColor: 'rgba(255,255,255,0.5)',
-              margin: '0 4px'
-            },
-            '& .MuiMobileStepper-dotActive': {
-              backgroundColor: 'white'
-            }
-          }}
-          nextButton={<Box sx={{ display: 'none' }} />}
-          backButton={<Box sx={{ display: 'none' }} />}
-        />
-      </Box>
+  const handleBack = () => {
+    setActiveStep((prevActiveStep) =>
+      prevActiveStep === 0 ? maxSteps - 1 : prevActiveStep - 1
     );
   };
+
+  if (!images || images.length === 0) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
+        {/* <CircularProgress /> */}
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
+      <Box
+        component="img"
+        sx={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          display: 'block',
+          borderRadius: '12px'
+        }}
+        src={images[activeStep]?.slider_image || images[activeStep]?.image}
+        alt={images[activeStep]?.service_name || images[activeStep]?.name || 'Slider image'}
+      />
+
+      {/* Content Overlay */}
+      <Box sx={{
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        bgcolor: 'rgba(0,0,0,0.7)',
+        color: 'white',
+        p: { xs: 2, sm: 3, md: 4 }
+      }}>
+        <Typography variant="h5" sx={{
+          fontWeight: 600,
+          fontSize: { xs: '1.1rem', sm: '1.5rem', md: '1.75rem', lg: '2rem' },
+          mb: 1
+        }}>
+          {images[activeStep]?.service_name || images[activeStep]?.name}
+        </Typography>
+      </Box>
+
+      {/* Navigation Controls */}
+      <Box sx={{
+        position: 'absolute',
+        bottom: 20,
+        right: 20,
+        display: 'flex',
+        gap: 1,
+        alignItems: 'center'
+      }}>
+        <MuiIconButton
+          onClick={() => setAutoPlay(!autoPlay)}
+          sx={{
+            bgcolor: 'rgba(255,255,255,0.9)',
+            '&:hover': { bgcolor: 'white' }
+          }}
+          size="small"
+        >
+          {autoPlay ? <Pause /> : <PlayArrow />}
+        </MuiIconButton>
+
+        <MuiIconButton
+          onClick={handleBack}
+          sx={{
+            bgcolor: 'rgba(255,255,255,0.9)',
+            '&:hover': { bgcolor: 'white' }
+          }}
+          size="small"
+        >
+          <KeyboardArrowLeft />
+        </MuiIconButton>
+
+        <MuiIconButton
+          onClick={handleNext}
+          sx={{
+            bgcolor: 'rgba(255,255,255,0.9)',
+            '&:hover': { bgcolor: 'white' }
+          }}
+          size="small"
+        >
+          <KeyboardArrowRight />
+        </MuiIconButton>
+      </Box>
+
+      {/* Dots Indicator */}
+      <MobileStepper
+        variant="dots"
+        steps={maxSteps}
+        position="static"
+        activeStep={activeStep}
+        sx={{
+          position: 'absolute',
+          bottom: 10,
+          left: 0,
+          right: 0,
+          bgcolor: 'transparent',
+          justifyContent: 'center',
+          '& .MuiMobileStepper-dot': {
+            width: 10,
+            height: 10,
+            backgroundColor: 'rgba(255,255,255,0.5)',
+            margin: '0 4px'
+          },
+          '& .MuiMobileStepper-dotActive': {
+            backgroundColor: 'white'
+          }
+        }}
+        nextButton={<Box sx={{ display: 'none' }} />}
+        backButton={<Box sx={{ display: 'none' }} />}
+      />
+    </Box>
+  );
+};
 
 const handleClick=()=>{
 navigate('/services')
 }
+const handleCategoryClick = (categoryId, categoryName) => {
+  navigate(`/services/${categoryId}`, {
+    state: { 
+      categoryName,
+      timestamp: Date.now() 
+    }
+  });
+};
 const handleSend=()=>{
   navigate('/service-provider')
 }
 const handledetails=()=>{
   navigate('/service-detailes')
+}
+
+const handleClisklist=()=>{
+  navigate('/category')
 }
 
   return (
@@ -693,12 +782,12 @@ const handledetails=()=>{
                 height: { xs: 200, sm: 200, md: 230, lg: 230 },
                 boxShadow: 2,
               }}>
-                <AutoSlider images={pageData.slider} />
+                <AutoSlider images={slider} />
               </Box>
             </Grid>
             <Grid size={{ xs: 12, md: 7 }}>
               <Grid container spacing={1}>
-                {pageData.category.slice(0, 4).map((service) => (
+                {categories.slice(0, 4).map((service) => (
                   <Grid size={{ xs: 6, md: 3 }} key={service.id}>
                     <Box
                       sx={{
@@ -809,73 +898,128 @@ const handledetails=()=>{
       </Box>
 
 
-      <Box sx={{ py: { xs: 2, sm: 3 }, bgcolor: 'white', px: { xs: 1, sm: 1, md: 2 } }}>
-        <Container maxWidth="xl">
-          <Box sx={{
-            display: 'grid',
-            gridTemplateColumns: {
-              xs: 'repeat(3, 1fr)',
-              sm: 'repeat(5, 1fr)',
-              md: 'repeat(8, 1fr)',
-              lg: 'repeat(10, 1fr)',
-              xl: 'repeat(10, 1fr)'
-            },
-            gap: { xs: 1.1, sm: 1.5, md: 2 },
-            px: { xs: 1, sm: 0 }
-          }}>
-            {pageData.category.slice(0, 15).map((cat) => (
-              <CategoryCard key={cat.id}>
-                <CategoryImage className="category-image">
-                  <img
-                    src={cat.category_image}
-                    alt={cat.name}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                     onClick={handleClick}
-                  />
-                </CategoryImage>
-                <Typography
-                  sx={{
-                    fontSize: { xs: '11px', sm: '12px', md: '13px' },
-                    color: 'text.primary',
-                    mt: { xs: 0.5, sm: 1 },
-                    textAlign: 'center',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                    lineHeight: '1.2em',
-                    height: '2.4em',
-                    width: '100%',
-                    fontWeight: 500
-                  }}
-                >
-                  {cat.name}
-                </Typography>
-              </CategoryCard>
-            ))}
+      <Box sx={{ py: { xs: 1.5, sm: 2 }, bgcolor: 'white', px: { xs: 1, sm: 1, md: 2 } }}>
+  <Container maxWidth="xl">
+    <Box sx={{
+      display: 'grid',
+      gridTemplateColumns: {
+        xs: 'repeat(4, 1fr)',     // 4 columns on mobile
+        sm: 'repeat(6, 1fr)',      // 6 columns on tablet
+        md: 'repeat(8, 1fr)',      // 8 columns on desktop
+        lg: 'repeat(10, 1fr)',     // 10 columns on large
+        xl: 'repeat(12, 1fr)'      // 12 columns on extra large
+      },
+      gap: { xs: 1, sm: 1.5, md: 2 },
+      px: { xs: 0.5, sm: 0 }
+    }}>
+      {categories.slice(0, 15).map((cat) => (
+        <CategoryCard 
+          key={cat.id}  
+          onClick={() => handleCategoryClick(cat.id, cat.name)}
+          sx={{
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            '&:hover': {
+              transform: 'translateY(-2px)',
+              '& .category-image': {
+                transform: 'scale(1.05)'
+              }
+            }
+          }}
+        >
+          <CategoryImage 
+            className="category-image"
+            sx={{
+              width: { xs: '55px', sm: '65px', md: '75px' },
+              height: { xs: '55px', sm: '65px', md: '75px' },
+              margin: '0 auto',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              backgroundColor: '#f5f5f5',
+              transition: 'transform 0.2s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.08)'
+            }}
+          >
+            <img
+              src={cat.category_image}
+              alt={cat.name}
+              style={{ 
+                width: '100%', 
+                height: '100%', 
+                objectFit: 'cover',
+                borderRadius: '12px'
+              }}
+            />
+          </CategoryImage>
+          <Typography
+            sx={{
+              fontSize: { xs: '10px', sm: '11px', md: '12px' },
+              color: '#333',
+              mt: { xs: 0.5, sm: 0.75 },
+              textAlign: 'center',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+              lineHeight: '1.3em',
+              height: '2.6em',
+              width: '100%',
+              fontWeight: 500,
+              px: 0.5
+            }}
+          >
+            {cat.name}
+          </Typography>
+        </CategoryCard>
+      ))}
 
-            <CategoryCard>
-              <CategoryImage sx={{ bgcolor: '#00B480' }}>
-                <MenuIcon sx={{
-                  fontSize: { xs: 28, sm: 32 },
-                  color: 'white'
-                }} />
-              </CategoryImage>
-              <Typography
-                sx={{
-                  fontSize: { xs: '11px', sm: '12px', md: '13px' },
-                  color: 'text.primary',
-                  mt: { xs: 0.5, sm: 1 },
-                  textAlign: 'center',
-                  fontWeight: 500
-                }}
-              >
-                See All
-              </Typography>
-            </CategoryCard>
-          </Box>
-        </Container>
-      </Box>
+      <CategoryCard     
+        onClick={handleClisklist}
+        sx={{
+          cursor: 'pointer',
+          transition: 'all 0.2s ease',
+          '&:hover': {
+            transform: 'translateY(-2px)'
+          }
+        }}
+      >
+        <CategoryImage 
+          sx={{ 
+            bgcolor: '#00B480',
+            width: { xs: '55px', sm: '65px', md: '75px' },
+            height: { xs: '55px', sm: '65px', md: '75px' },
+            margin: '0 auto',
+            borderRadius: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition: 'all 0.2s ease',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.08)'
+          }}
+        >
+          <MenuIcon sx={{
+            fontSize: { xs: 24, sm: 28, md: 32 },
+            color: 'white'
+          }} />
+        </CategoryImage>
+        <Typography
+          sx={{
+            fontSize: { xs: '10px', sm: '11px', md: '12px' },
+            color: '#333',
+            mt: { xs: 0.5, sm: 0.75 },
+            textAlign: 'center',
+            fontWeight: 500
+          }}
+        >
+          See All
+        </Typography>
+      </CategoryCard>
+    </Box>
+  </Container>
+</Box>
       <Box sx={{ py: { xs: 4, sm: 6 }, bgcolor: '#f5f5f5', px: { xs: 1, sm: 1, md: 2 } }}>
         <Container maxWidth="xl">
           <Box sx={{
@@ -919,7 +1063,7 @@ const handledetails=()=>{
             gap: { xs: 3, sm: 3, md: 3 },
             px: { xs: 1, sm: 0 }
           }}>
-            {pageData.featured_service.map((service) => (
+            {topServices.map((service) => (
               <Card
                 key={service.id}
                 sx={{
@@ -1020,7 +1164,7 @@ const handledetails=()=>{
                       lineHeight: 1.3
                     }}
                   >
-                    {service.name}
+                    {service.service_name}
                   </Typography>
                   <Box sx={{
                     display: 'flex',
@@ -1041,7 +1185,7 @@ const handledetails=()=>{
                         fontWeight: 600,
                         fontSize: { xs: '0.8rem', sm: '0.9rem' }
                       }}>
-                        {service.provider_name}
+                        {service.customer_name}
                       </Typography>
                       <Typography variant="caption" sx={{
                         color: 'text.secondary',

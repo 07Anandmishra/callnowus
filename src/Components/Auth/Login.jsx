@@ -8,17 +8,26 @@ import {
     Button,
     Link,
     InputAdornment,
+    Alert,
+    CircularProgress
 } from '@mui/material';
 import { Email, Lock } from '@mui/icons-material';
-import logo from '../../assets/logo.webp'
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../Context/AuthContext';
+import logo from '../../assets/logo.webp';
 
 const SimpleLoginForm = () => {
+    const navigate = useNavigate();
+    const { login } = useAuth();
+    
     const [formData, setFormData] = useState({
         email: '',
         password: '',
     });
     
     const [errors, setErrors] = useState({});
+    const [loading, setLoading] = useState(false);
+    const [apiError, setApiError] = useState('');
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -32,6 +41,11 @@ const SimpleLoginForm = () => {
                 ...errors,
                 [name]: '',
             });
+        }
+        
+        // Clear API error when user starts typing
+        if (apiError) {
+            setApiError('');
         }
     };
 
@@ -51,13 +65,32 @@ const SimpleLoginForm = () => {
         return newErrors;
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         const validationErrors = validateForm();
         
         if (Object.keys(validationErrors).length === 0) {
-            console.log('Login data:', formData);
-            // Add your login API call here
+            setLoading(true);
+            setApiError('');
+            
+            try {
+                const result = await login(formData.email, formData.password);
+                
+                if (result.success) {
+                            if (result.redirectTo) {
+          navigate(result.redirectTo, { replace: true });
+        } else {
+          navigate('/', { replace: true });
+        }
+
+                } else {
+                    setApiError(result.error || 'Login failed. Please check your credentials.');
+                }
+            } catch (error) {
+                setApiError('An unexpected error occurred. Please try again.');
+            } finally {
+                setLoading(false);
+            }
         } else {
             setErrors(validationErrors);
         }
@@ -70,7 +103,7 @@ const SimpleLoginForm = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                height:'100vh'
+                minHeight: '100vh'
             }}
         >
             <Paper
@@ -82,7 +115,6 @@ const SimpleLoginForm = () => {
                     maxWidth: '400px',
                 }}
             >
-
                 <Box sx={{ textAlign: 'center', mb: 2 }}>
                     <Box
                         component="a"
@@ -124,6 +156,12 @@ const SimpleLoginForm = () => {
                     </Typography>
                 </Box>
 
+                {apiError && (
+                    <Alert severity="error" sx={{ mb: 2, borderRadius: '8px' }}>
+                        {apiError}
+                    </Alert>
+                )}
+
                 <form onSubmit={handleSubmit}>
                     {/* Email Field */}
                     <Box sx={{ mb: 2 }}>
@@ -148,6 +186,7 @@ const SimpleLoginForm = () => {
                             onChange={handleChange}
                             error={!!errors.email}
                             helperText={errors.email}
+                            disabled={loading}
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -201,6 +240,7 @@ const SimpleLoginForm = () => {
                             onChange={handleChange}
                             error={!!errors.password}
                             helperText={errors.password}
+                            disabled={loading}
                             InputProps={{
                                 startAdornment: (
                                     <InputAdornment position="start">
@@ -257,6 +297,7 @@ const SimpleLoginForm = () => {
                         fullWidth
                         type="submit"
                         variant="contained"
+                        disabled={loading}
                         sx={{
                             mt: 1,
                             mb: 3,
@@ -270,9 +311,12 @@ const SimpleLoginForm = () => {
                             '&:hover': {
                                 backgroundColor: '#0d62d9',
                             },
+                            '&.Mui-disabled': {
+                                backgroundColor: '#ccc',
+                            }
                         }}
                     >
-                        Login
+                        {loading ? <CircularProgress size={24} color="inherit" /> : 'Login'}
                     </Button>
 
                     {/* Sign Up Link */}
